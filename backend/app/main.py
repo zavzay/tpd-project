@@ -6,9 +6,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import Base, engine
 from app.errors import APIError
-from app.routers import (
-    allergens, auth, health, ingredients, recipes, saved_recipes,
-)
+from app.routers import allergens, auth, health, ingredients, recipes, saved_recipes, reviews, users 
 
 # Для MVP: создаём таблицы при старте. В продакшене — Alembic.
 Base.metadata.create_all(bind=engine)
@@ -68,7 +66,8 @@ app.include_router(allergens.router, prefix=api_prefix)
 app.include_router(recipes.router, prefix=api_prefix)
 app.include_router(saved_recipes.router, prefix=api_prefix)
 app.include_router(ingredients.router, prefix=api_prefix)
-
+app.include_router(reviews.router, prefix=api_prefix)
+app.include_router(users.router, prefix=api_prefix)
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
@@ -76,6 +75,17 @@ from fastapi.responses import FileResponse
 
 # Путь: от backend/app/main.py поднимаемся на 2 уровня вверх (до tpd-project) и заходим в recipes-ai/dist
 DIST = Path(__file__).resolve().parent.parent.parent / "recipes-ai" / "dist"
+
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+
+# Создаем папку для аватарок, если ее нет
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+STATIC_DIR.mkdir(exist_ok=True)
+(STATIC_DIR / "avatars").mkdir(exist_ok=True)
+
+# Раздаем статику
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 if DIST.exists():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")

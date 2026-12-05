@@ -1,23 +1,24 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import './Recipes.css'
+import { Link } from 'react-router-dom'
+import { FaSearch, FaStar, FaEye, FaHeart, FaUser, FaChevronLeft, FaChevronRight } from 'react-icons/fa'
+import { Helmet } from 'react-helmet-async'
 
 export default function Recipes() {
   const [recipes, setRecipes] = useState([])
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [search, setSearch] = useState('')
-  const navigate = useNavigate()
+  
+  // Пагинация
+  const [page, setPage] = useState(1)
+  const limit = 9
 
-  // Запрос к API (бэкенд поддерживает ?search=...)
-  const fetchRecipes = (query = '') => {
+  const fetchRecipes = (query = '', pageNum = 1) => {
     setLoading(true)
-    const token = localStorage.getItem('tpd_token')
-    const url = `/api/v1/recipes${query ? `?search=${encodeURIComponent(query)}` : ''}`
+    const offset = (pageNum - 1) * limit
+    const url = `/api/v1/recipes?limit=${limit}&offset=${offset}${query ? `&search=${encodeURIComponent(query)}` : ''}`
     
-    fetch(url, {
-      headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-    })
+    fetch(url)
       .then(res => {
         if (!res.ok) throw new Error('Не удалось загрузить рецепты')
         return res.json()
@@ -28,54 +29,98 @@ export default function Recipes() {
   }
 
   useEffect(() => {
-    fetchRecipes()
-  }, [])
+    fetchRecipes(search, page)
+  }, [page])
 
   const handleSearch = (e) => {
     e.preventDefault()
-    fetchRecipes(search)
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem('tpd_token')
-    navigate('/login')
+    if (page !== 1) setPage(1)
+    else fetchRecipes(search, 1)
   }
 
   return (
-    <div className="page">
-      <div className="header">
-        <h1>Все рецепты</h1>
-        <button onClick={handleLogout} className="btn-danger">Выйти</button>
+    <>
+    <Helmet>
+      <title>Smart Recipe · открой новые вкусы</title>
+    </Helmet>
+
+    <div className="page animate-fade-in">
+      <div className="page-header">
+        <h1>Откройте для себя вкусы</h1>
+        <p className="text-muted">Ищите рецепты и адаптируйте их под свои аллергии</p>
       </div>
 
-      <form onSubmit={handleSearch} className="search-bar">
+      <form onSubmit={handleSearch} className="search-container">
+        <FaSearch className="search-icon" />
         <input 
           type="text" 
-          placeholder="Поиск по названию..." 
+          placeholder="Поиск рецепта (например, 'суп')..." 
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <button type="submit">Найти</button>
+        <button type="submit" className="btn-primary">Найти</button>
       </form>
 
-      {loading && <p>Загрузка...</p>}
-      {error && <p className="error">{error}</p>}
+      {loading ? <div className="loader">Загрузка...</div> : error ? <p className="error">{error}</p> : (
+        <>
+          <div className="grid">
+            {recipes.map(recipe => (
+              <Link to={`/recipe/${recipe.id}`} key={recipe.id} className="card recipe-card">
+                <div 
+                  className="card-image" 
+                  style={{ backgroundImage: `url(${recipe.imageUrl || 'https://images.unsplash.com/photo-1495521821757-a1efb6729352?q=80&w=400&auto=format&fit=crop'})` }}
+                >
+                  <div className="card-badge">{recipe.baseServings} порций</div>
+                </div>
+                <div className="card-content">
+                  <h3>{recipe.title}</h3>
+                  
+                  <div className="card-meta">
+                    <span title="Рейтинг"><FaStar color="var(--primary)"/> {recipe.avgRating || 0} ({recipe.reviewsCount || 0})</span>
+                    <span title="Просмотры"><FaEye /> {recipe.views || 0}</span>
+                    <span title="В избранном"><FaHeart color="var(--danger)"/> {recipe.likes || 0}</span>
+                  </div>
+                  
+                  <p className="text-muted" style={{ fontSize: '0.85rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    {recipe.description || 'Вкусное блюдо.'}
+                  </p>
+                  
+                  {recipe.authorNickname && (
+                    <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <FaUser /> Автор: 
+                      <span style={{ fontWeight: 'bold' }}>{recipe.authorName || recipe.authorNickname}</span>
+                    </div>
+                  )}
+                </div>
+              </Link>
+            ))}
+          </div>
 
-      {!loading && !error && (
-        <div className="recipes-grid">
-          {recipes.map(recipe => (
-            <Link to={`/recipe/${recipe.id}`} key={recipe.id} className="recipe-card">
-              {recipe.imageUrl && <img src={recipe.imageUrl} alt={recipe.title} />}
-              <div className="recipe-info">
-                <h3>{recipe.title}</h3>
-                <p>{recipe.description || 'Без описания'}</p>
-                <span>Порций: {recipe.baseServings}</span>
-              </div>
-            </Link>
-          ))}
-          {recipes.length === 0 && <p>Ничего не найдено.</p>}
-        </div>
+          {recipes.length === 0 && <p className="text-muted text-center mt-4">Ничего не найдено.</p>}
+
+          {/* Пагинация */}
+          {recipes.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '20px', marginTop: '40px' }}>
+              <button 
+                className="btn-icon" 
+                disabled={page === 1} 
+                onClick={() => setPage(p => p - 1)}
+              >
+                <FaChevronLeft />
+              </button>
+              <span style={{ fontWeight: 600 }}>Страница {page}</span>
+              <button 
+                className="btn-icon" 
+                disabled={recipes.length < limit} 
+                onClick={() => setPage(p => p + 1)}
+              >
+                <FaChevronRight />
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
+    </>
   )
 }

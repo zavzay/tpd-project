@@ -9,7 +9,11 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
-        // rewrite больше не нужен, так как бэкенд сам ждет /api/v1/...
+      },
+      // ДОБАВЬТЕ ЭТО, чтобы аватарки отображались
+      '/static': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
       },
     },
   },

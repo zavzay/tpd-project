@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, status, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -40,17 +40,34 @@ def _validate_allergens(db: Session, allergens: list[str]) -> None:
         )
 
 
-@router.post("", response_model=SavedRecipeResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=SavedRecipeResponse)
 def save_recipe(
     payload: SaveRecipeRequest,
+    response: Response,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     recipe = db.get(Recipe, payload.recipeId)
     if not recipe:
         raise APIError(404, "RECIPE_NOT_FOUND", "Рецепт не найден")
+    
     _validate_allergens(db, payload.allergens)
 
+    # Ищем существующие сохранения этого рецепта у пользователя
+    existing_saved = db.query(SavedRecipe).filter(
+        SavedRecipe.user_id == user.id,
+        SavedRecipe.recipe_id == recipe.id
+    ).all()
+
+    # Проверяем, нет ли уже точно такой же версии (порции + аллергены)
+    for s in existing_saved:
+        # Сравниваем множества, чтобы порядок аллергенов не имел значения
+        if s.target_servings == payload.servings and set(s.selected_allergens or []) == set(payload.allergens or []):
+            # Если дубликат найден — просто возвращаем существующий (статус 200)
+            response.status_code = status.HTTP_200_OK
+            return _to_response(s)
+
+    # Если дубликата нет, создаем новую запись (статус 201)
     adaptation = adapt_recipe(db, recipe, payload.servings, payload.allergens)
     title = payload.title or f"{recipe.title} — {payload.servings} порций"
     saved = SavedRecipe(
@@ -64,6 +81,8 @@ def save_recipe(
     db.add(saved)
     db.commit()
     db.refresh(saved)
+    
+    response.status_code = status.HTTP_201_CREATED
     return _to_response(saved)
 
 

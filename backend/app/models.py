@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Column, Integer, String, Float, ForeignKey, Table, DateTime, Text, JSON
+    Column, Integer, String, Float, ForeignKey, Table, DateTime, Text, JSON, Boolean
 )
 from sqlalchemy.orm import relationship
 
@@ -27,7 +27,10 @@ class User(Base):
     password_hash = Column(String, nullable=False)
     display_name = Column(String, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
-
+    is_admin = Column(Boolean, default=False, nullable=False)
+    avatar_url = Column(String, nullable=True)
+    nickname = Column(String, unique=True, nullable=True)
+    recipes = relationship("Recipe", back_populates="author")
     saved_recipes = relationship("SavedRecipe", back_populates="user", cascade="all, delete-orphan")
 
 
@@ -53,6 +56,9 @@ class Recipe(Base):
     base_servings = Column(Integer, nullable=False)
     image_url = Column(String, nullable=True)
     steps = Column(JSON, default=list, nullable=False)
+    views = Column(Integer, default=0)
+    author_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    author = relationship("User", back_populates="recipes")
 
     recipe_ingredients = relationship(
         "RecipeIngredient",
@@ -101,3 +107,16 @@ class SavedRecipe(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
     user = relationship("User", back_populates="saved_recipes")
+
+class Review(Base):
+    __tablename__ = "reviews"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    recipe_id = Column(Integer, ForeignKey("recipes.id"), nullable=False)
+    rating = Column(Integer, nullable=False) # Например, от 1 до 5
+    text = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    user = relationship("User")
+    recipe = relationship("Recipe")
+

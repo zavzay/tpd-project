@@ -23,3 +23,8 @@ def get_current_user(
     if not user:
         raise APIError(401, "UNAUTHORIZED", "Пользователь не найден")
     return user
+
+def get_current_admin_user(user: User = Depends(get_current_user)) -> User:
+    if not user.is_admin:
+        raise APIError(403, "FORBIDDEN", "Требуются права администратора")
+    return user
